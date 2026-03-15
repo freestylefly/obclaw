@@ -11,6 +11,8 @@
 
 **obclaw** 是基于 [OpenClaw](https://github.com/openclaw/openclaw) 的二次开发项目，专注于 **Obsidian AI 笔记** 场景。通过连接微信、飞书、Discord、Telegram 等平台，让你随时随地发送消息，obclaw 自动将内容分类整理成 Obsidian 笔记。
 
+[官网](https://3qvv6l79.mule.page/) · [GitHub](https://github.com/freestylefly/obclaw)
+
 ## 核心功能
 
 ### 🧠 智能分类整理
