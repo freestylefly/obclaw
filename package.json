@@ -1,20 +1,20 @@
 {
-  "name": "openclaw",
+  "name": "obclaw",
   "version": "2026.3.14",
-  "description": "Multi-channel AI gateway with extensible messaging integrations",
-  "keywords": [],
-  "homepage": "https://github.com/openclaw/openclaw#readme",
+  "description": "AI-powered Obsidian note assistant — smart capture, auto-tagging, and knowledge management via WeChat, Feishu, Discord, Telegram",
+  "keywords": ["obsidian", "ai", "notes", "knowledge-management", "wechat", "telegram", "discord", "feishu"],
+  "homepage": "https://github.com/freestylefly/obclaw#readme",
   "bugs": {
-    "url": "https://github.com/openclaw/openclaw/issues"
+    "url": "https://github.com/freestylefly/obclaw/issues"
   },
   "license": "MIT",
   "author": "",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/openclaw/openclaw.git"
+    "url": "git+https://github.com/freestylefly/obclaw.git"
   },
   "bin": {
-    "openclaw": "openclaw.mjs"
+    "obclaw": "openclaw.mjs"
   },
   "directories": {
     "doc": "docs",

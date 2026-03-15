@@ -1,0 +1,1205 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>obclaw - 随时随地，消息一发，智能整理你的 Obsidian 笔记</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;700;900&family=JetBrains+Mono:wght@400;600&family=Playfair+Display:wght@700;900&display=swap" rel="stylesheet">
+<style>
+/* === RESET & BASE === */
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+:root {
+  --bg-deep: #0a0a12;
+  --bg-card: #12121f;
+  --bg-card-hover: #1a1a2e;
+  --purple-core: #8b5cf6;
+  --purple-light: #a78bfa;
+  --purple-dark: #6d28d9;
+  --violet-glow: #7c3aed;
+  --obsidian: #483d8b;
+  --accent-pink: #c084fc;
+  --accent-cyan: #67e8f9;
+  --text-primary: #f0eef6;
+  --text-secondary: #a8a3b8;
+  --text-muted: #6b6580;
+  --border-subtle: rgba(139, 92, 246, 0.12);
+  --border-active: rgba(139, 92, 246, 0.35);
+  --gradient-hero: linear-gradient(135deg, #6d28d9 0%, #8b5cf6 40%, #a78bfa 70%, #c084fc 100%);
+  --gradient-card: linear-gradient(160deg, rgba(139,92,246,0.08) 0%, rgba(99,52,206,0.02) 100%);
+  --gradient-glow: radial-gradient(ellipse at 50% 0%, rgba(139,92,246,0.15) 0%, transparent 60%);
+  --font-body: 'Noto Sans SC', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', monospace;
+  --font-display: 'Playfair Display', serif;
+  --nav-height: 72px;
+}
+html { scroll-behavior: smooth; font-size: 16px; }
+body {
+  font-family: var(--font-body);
+  background: var(--bg-deep);
+  color: var(--text-primary);
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+a { color: inherit; text-decoration: none; }
+button { font-family: inherit; cursor: pointer; border: none; }
+
+/* === NOISE OVERLAY === */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  pointer-events: none;
+  opacity: 0.025;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+  background-size: 200px;
+}
+
+/* === ANIMATIONS === */
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(40px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-12px); }
+}
+@keyframes pulse-glow {
+  0%, 100% { box-shadow: 0 0 20px rgba(139,92,246,0.3); }
+  50% { box-shadow: 0 0 40px rgba(139,92,246,0.5), 0 0 80px rgba(139,92,246,0.2); }
+}
+@keyframes shimmer {
+  0% { background-position: -200% center; }
+  100% { background-position: 200% center; }
+}
+@keyframes typing-dot {
+  0%, 60%, 100% { opacity: 0.3; transform: scale(0.8); }
+  30% { opacity: 1; transform: scale(1); }
+}
+@keyframes slideInLeft {
+  from { opacity: 0; transform: translateX(-30px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes slideInRight {
+  from { opacity: 0; transform: translateX(30px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes gem-rotate {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+.reveal {
+  opacity: 0;
+  transform: translateY(40px);
+  transition: opacity 0.8s cubic-bezier(0.16, 1, 0.3, 1), transform 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.reveal.visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+.reveal-delay-1 { transition-delay: 0.1s; }
+.reveal-delay-2 { transition-delay: 0.2s; }
+.reveal-delay-3 { transition-delay: 0.3s; }
+.reveal-delay-4 { transition-delay: 0.4s; }
+.reveal-delay-5 { transition-delay: 0.5s; }
+
+/* === NAVBAR === */
+.navbar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--nav-height);
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 48px;
+  background: rgba(10, 10, 18, 0.7);
+  backdrop-filter: blur(20px) saturate(1.4);
+  -webkit-backdrop-filter: blur(20px) saturate(1.4);
+  border-bottom: 1px solid var(--border-subtle);
+  transition: background 0.3s, box-shadow 0.3s;
+}
+.navbar.scrolled {
+  background: rgba(10, 10, 18, 0.92);
+  box-shadow: 0 4px 30px rgba(0,0,0,0.4);
+}
+.nav-logo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 700;
+  font-size: 1.25rem;
+  letter-spacing: -0.02em;
+}
+.nav-logo .gem-icon {
+  width: 36px;
+  height: 36px;
+  background: var(--gradient-hero);
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  box-shadow: 0 0 20px rgba(139,92,246,0.3);
+}
+.nav-links {
+  display: flex;
+  align-items: center;
+  gap: 36px;
+  list-style: none;
+}
+.nav-links a {
+  font-size: 0.9rem;
+  font-weight: 400;
+  color: var(--text-secondary);
+  transition: color 0.25s;
+  position: relative;
+}
+.nav-links a::after {
+  content: '';
+  position: absolute;
+  bottom: -4px;
+  left: 0;
+  width: 0;
+  height: 2px;
+  background: var(--purple-core);
+  transition: width 0.3s cubic-bezier(0.16,1,0.3,1);
+}
+.nav-links a:hover { color: var(--text-primary); }
+.nav-links a:hover::after { width: 100%; }
+.nav-cta {
+  padding: 10px 24px;
+  background: var(--gradient-hero);
+  color: #fff;
+  border-radius: 10px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  transition: transform 0.2s, box-shadow 0.2s;
+  letter-spacing: 0.02em;
+}
+.nav-cta:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 20px rgba(139,92,246,0.4);
+}
+
+/* === HERO === */
+.hero {
+  position: relative;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: calc(var(--nav-height) + 40px) 24px 80px;
+  overflow: hidden;
+}
+.hero::before {
+  content: '';
+  position: absolute;
+  top: -20%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 800px;
+  height: 800px;
+  background: radial-gradient(circle, rgba(139,92,246,0.12) 0%, rgba(109,40,217,0.06) 40%, transparent 70%);
+  pointer-events: none;
+}
+.hero::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 200px;
+  background: linear-gradient(to top, var(--bg-deep), transparent);
+  pointer-events: none;
+}
+.hero-gem {
+  position: relative;
+  width: 120px;
+  height: 120px;
+  margin-bottom: 32px;
+  animation: float 4s ease-in-out infinite;
+}
+.hero-gem .gem-outer {
+  position: absolute;
+  inset: 0;
+  border-radius: 24px;
+  background: var(--gradient-hero);
+  transform: rotate(45deg);
+  box-shadow: 0 0 60px rgba(139,92,246,0.4), 0 0 120px rgba(139,92,246,0.15);
+  animation: pulse-glow 3s ease-in-out infinite;
+}
+.hero-gem .gem-inner {
+  position: absolute;
+  inset: 6px;
+  border-radius: 20px;
+  background: linear-gradient(135deg, rgba(10,10,18,0.6) 0%, rgba(30,20,60,0.6) 100%);
+  transform: rotate(45deg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.hero-gem .gem-text {
+  transform: rotate(-45deg);
+  font-size: 42px;
+  line-height: 1;
+}
+.hero-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 20px;
+  background: rgba(139,92,246,0.1);
+  border: 1px solid var(--border-active);
+  border-radius: 100px;
+  font-size: 0.8rem;
+  color: var(--purple-light);
+  margin-bottom: 28px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+}
+.hero-badge .dot {
+  width: 6px;
+  height: 6px;
+  background: #34d399;
+  border-radius: 50%;
+  animation: pulse-glow 2s ease-in-out infinite;
+}
+.hero h1 {
+  font-size: clamp(2.2rem, 5vw, 3.6rem);
+  font-weight: 900;
+  line-height: 1.25;
+  margin-bottom: 20px;
+  letter-spacing: -0.03em;
+  max-width: 780px;
+}
+.hero h1 .gradient-text {
+  background: var(--gradient-hero);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+.hero-sub {
+  font-size: clamp(1rem, 2vw, 1.2rem);
+  color: var(--text-secondary);
+  max-width: 560px;
+  line-height: 1.7;
+  margin-bottom: 16px;
+  font-weight: 300;
+}
+.hero-platforms {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 40px;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+.hero-platforms .platform-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  background: rgba(139,92,246,0.06);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  transition: border-color 0.3s, background 0.3s;
+}
+.hero-platforms .platform-icon:hover {
+  border-color: var(--border-active);
+  background: rgba(139,92,246,0.1);
+}
+.hero-buttons {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.btn-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 36px;
+  background: var(--gradient-hero);
+  color: #fff;
+  border-radius: 14px;
+  font-size: 1rem;
+  font-weight: 600;
+  transition: transform 0.25s, box-shadow 0.25s;
+  box-shadow: 0 4px 24px rgba(139,92,246,0.3);
+}
+.btn-primary:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 40px rgba(139,92,246,0.45);
+}
+.btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 36px;
+  background: rgba(139,92,246,0.08);
+  color: var(--purple-light);
+  border: 1px solid var(--border-active);
+  border-radius: 14px;
+  font-size: 1rem;
+  font-weight: 500;
+  transition: background 0.25s, transform 0.25s;
+}
+.btn-secondary:hover {
+  background: rgba(139,92,246,0.15);
+  transform: translateY(-2px);
+}
+
+/* === SECTION COMMON === */
+.section-label {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--purple-core);
+  text-transform: uppercase;
+  letter-spacing: 0.15em;
+  margin-bottom: 12px;
+}
+.section-title {
+  font-size: clamp(1.8rem, 3.5vw, 2.6rem);
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  margin-bottom: 16px;
+  line-height: 1.3;
+}
+.section-desc {
+  font-size: 1.05rem;
+  color: var(--text-secondary);
+  max-width: 540px;
+  margin: 0 auto 56px;
+  line-height: 1.7;
+  font-weight: 300;
+}
+
+/* === FEATURES === */
+.features {
+  padding: 100px 24px 120px;
+  position: relative;
+}
+.features::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 100%;
+  max-width: 1000px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--border-active), transparent);
+}
+.features-header {
+  text-align: center;
+  margin-bottom: 64px;
+}
+.features-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 20px;
+  max-width: 1100px;
+  margin: 0 auto;
+}
+.features-grid .span-2 {
+  grid-column: span 2;
+}
+.feature-card {
+  position: relative;
+  background: var(--gradient-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 20px;
+  padding: 36px 32px;
+  transition: border-color 0.4s, transform 0.3s, box-shadow 0.4s;
+  overflow: hidden;
+}
+.feature-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--border-active), transparent);
+  opacity: 0;
+  transition: opacity 0.4s;
+}
+.feature-card:hover {
+  border-color: var(--border-active);
+  transform: translateY(-4px);
+  box-shadow: 0 12px 40px rgba(139,92,246,0.1);
+}
+.feature-card:hover::before { opacity: 1; }
+.feature-icon {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+  margin-bottom: 20px;
+  background: rgba(139,92,246,0.1);
+  border: 1px solid var(--border-subtle);
+}
+.feature-card h3 {
+  font-size: 1.15rem;
+  font-weight: 700;
+  margin-bottom: 10px;
+  letter-spacing: -0.01em;
+}
+.feature-card p {
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+  line-height: 1.65;
+  font-weight: 300;
+}
+.feature-tag {
+  display: inline-block;
+  margin-top: 16px;
+  padding: 5px 14px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--purple-light);
+  background: rgba(139,92,246,0.1);
+  border-radius: 100px;
+  letter-spacing: 0.03em;
+}
+
+/* === HOW IT WORKS === */
+.how-it-works {
+  padding: 100px 24px 120px;
+  position: relative;
+  background: linear-gradient(180deg, var(--bg-deep) 0%, rgba(18,18,31,1) 50%, var(--bg-deep) 100%);
+}
+.how-header {
+  text-align: center;
+  margin-bottom: 72px;
+}
+.steps-container {
+  display: flex;
+  gap: 24px;
+  max-width: 1100px;
+  margin: 0 auto;
+  position: relative;
+}
+.steps-container::before {
+  content: '';
+  position: absolute;
+  top: 56px;
+  left: 15%;
+  right: 15%;
+  height: 2px;
+  background: linear-gradient(90deg, var(--purple-dark), var(--purple-core), var(--accent-pink));
+  opacity: 0.3;
+}
+.step-card {
+  flex: 1;
+  text-align: center;
+  padding: 40px 28px;
+  background: var(--gradient-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 20px;
+  position: relative;
+  transition: border-color 0.4s, transform 0.3s;
+}
+.step-card:hover {
+  border-color: var(--border-active);
+  transform: translateY(-4px);
+}
+.step-number {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: var(--gradient-hero);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.3rem;
+  font-weight: 800;
+  margin: 0 auto 20px;
+  box-shadow: 0 0 30px rgba(139,92,246,0.3);
+  position: relative;
+  z-index: 2;
+}
+.step-icon {
+  font-size: 32px;
+  margin-bottom: 16px;
+}
+.step-card h3 {
+  font-size: 1.1rem;
+  font-weight: 700;
+  margin-bottom: 10px;
+}
+.step-card p {
+  font-size: 0.88rem;
+  color: var(--text-secondary);
+  line-height: 1.6;
+  font-weight: 300;
+}
+
+/* === USE CASES === */
+.use-cases {
+  padding: 100px 24px 120px;
+}
+.cases-header {
+  text-align: center;
+  margin-bottom: 72px;
+}
+.cases-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+  max-width: 1100px;
+  margin: 0 auto;
+}
+.case-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 32px;
+  align-items: center;
+}
+.case-row.reverse { direction: rtl; }
+.case-row.reverse > * { direction: ltr; }
+.case-info {
+  padding: 20px 0;
+}
+.case-icon-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--purple-light);
+  background: rgba(139,92,246,0.1);
+  padding: 6px 14px;
+  border-radius: 100px;
+  margin-bottom: 16px;
+  letter-spacing: 0.04em;
+}
+.case-info h3 {
+  font-size: 1.35rem;
+  font-weight: 700;
+  margin-bottom: 12px;
+  letter-spacing: -0.01em;
+}
+.case-info p {
+  font-size: 0.92rem;
+  color: var(--text-secondary);
+  line-height: 1.7;
+  font-weight: 300;
+}
+/* Chat mockup */
+.chat-mockup {
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 20px;
+  padding: 24px;
+  position: relative;
+  overflow: hidden;
+}
+.chat-mockup::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 48px;
+  background: rgba(139,92,246,0.04);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.chat-mockup-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 24px;
+  position: relative;
+  z-index: 1;
+  height: 24px;
+}
+.chat-mockup-header .avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--gradient-hero);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+}
+.chat-mockup-header span {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.chat-messages {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.chat-msg {
+  max-width: 85%;
+  padding: 12px 16px;
+  border-radius: 14px;
+  font-size: 0.85rem;
+  line-height: 1.55;
+  animation: fadeUp 0.5s ease-out both;
+}
+.chat-msg.user {
+  align-self: flex-end;
+  background: var(--purple-dark);
+  color: #fff;
+  border-bottom-right-radius: 4px;
+}
+.chat-msg.bot {
+  align-self: flex-start;
+  background: rgba(139,92,246,0.08);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  border-bottom-left-radius: 4px;
+}
+.chat-msg .tag {
+  display: inline-block;
+  padding: 2px 8px;
+  background: rgba(139,92,246,0.15);
+  border-radius: 4px;
+  font-size: 0.75rem;
+  font-family: var(--font-mono);
+  color: var(--purple-light);
+  margin: 4px 4px 0 0;
+}
+.chat-msg .file-ref {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  background: rgba(139,92,246,0.1);
+  border-radius: 6px;
+  font-size: 0.78rem;
+  font-family: var(--font-mono);
+  color: var(--accent-pink);
+  margin-top: 6px;
+}
+.chat-msg .status-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 0.78rem;
+  color: #34d399;
+}
+
+/* === CTA SECTION === */
+.cta-section {
+  padding: 100px 24px 120px;
+  text-align: center;
+  position: relative;
+}
+.cta-section::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 600px;
+  height: 600px;
+  background: radial-gradient(circle, rgba(139,92,246,0.1) 0%, transparent 60%);
+  pointer-events: none;
+}
+.cta-gem {
+  width: 80px;
+  height: 80px;
+  margin: 0 auto 32px;
+  position: relative;
+  animation: float 4s ease-in-out infinite;
+}
+.cta-gem .gem-shape {
+  position: absolute;
+  inset: 0;
+  border-radius: 18px;
+  background: var(--gradient-hero);
+  transform: rotate(45deg);
+  box-shadow: 0 0 50px rgba(139,92,246,0.35);
+}
+.cta-gem .gem-inner-shape {
+  position: absolute;
+  inset: 5px;
+  border-radius: 15px;
+  background: rgba(10,10,18,0.5);
+  transform: rotate(45deg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.cta-gem .gem-emoji {
+  transform: rotate(-45deg);
+  font-size: 28px;
+}
+.cta-section h2 {
+  font-size: clamp(1.8rem, 3.5vw, 2.6rem);
+  font-weight: 800;
+  margin-bottom: 16px;
+  letter-spacing: -0.025em;
+}
+.cta-section .cta-desc {
+  font-size: 1.05rem;
+  color: var(--text-secondary);
+  margin-bottom: 40px;
+  font-weight: 300;
+}
+.cta-buttons {
+  display: flex;
+  gap: 16px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+/* === FOOTER === */
+.footer {
+  padding: 40px 48px;
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.footer-logo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+.footer-logo .gem-sm {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: var(--gradient-hero);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+}
+.footer-copy {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+.footer-links {
+  display: flex;
+  gap: 20px;
+  list-style: none;
+}
+.footer-links a {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  transition: color 0.25s;
+}
+.footer-links a:hover { color: var(--text-secondary); }
+
+/* === RESPONSIVE === */
+@media (max-width: 900px) {
+  .navbar { padding: 0 24px; }
+  .features-grid {
+    grid-template-columns: 1fr;
+  }
+  .features-grid .span-2 {
+    grid-column: span 1;
+  }
+  .steps-container {
+    flex-direction: column;
+  }
+  .steps-container::before { display: none; }
+  .case-row, .case-row.reverse {
+    grid-template-columns: 1fr;
+    direction: ltr;
+  }
+  .footer { justify-content: center; text-align: center; }
+}
+@media (max-width: 640px) {
+  .navbar { padding: 0 16px; }
+  .nav-links { display: none; }
+  .hero { padding-top: calc(var(--nav-height) + 24px); }
+  .hero h1 { font-size: 1.8rem; }
+  .hero-platforms { flex-wrap: wrap; justify-content: center; }
+  .hero-buttons { flex-direction: column; align-items: center; }
+  .btn-primary, .btn-secondary { width: 100%; max-width: 280px; justify-content: center; }
+  .footer { padding: 32px 16px; flex-direction: column; }
+}
+</style>
+</head>
+<body>
+
+<!-- NAVBAR -->
+<nav class="navbar" id="navbar">
+  <a href="#home" class="nav-logo">
+    <span class="gem-icon">&#x1F48E;</span>
+    <span>obclaw</span>
+  </a>
+  <ul class="nav-links">
+    <li><a href="#features">功能优势</a></li>
+    <li><a href="#how">快速上手</a></li>
+    <li><a href="#demos">使用场景</a></li>
+  </ul>
+  <a href="#demos" class="nav-cta">开始使用</a>
+</nav>
+
+<!-- HERO -->
+<section class="hero" id="home">
+  <div class="hero-gem">
+    <div class="gem-outer"></div>
+    <div class="gem-inner">
+      <span class="gem-text">&#x1F48E;</span>
+    </div>
+  </div>
+  <div class="hero-badge">
+    <span class="dot"></span>
+    专为 Obsidian 打造的 AI 笔记助手
+  </div>
+  <h1>
+    随时随地，消息一发<br>
+    <span class="gradient-text">obclaw 帮你智能整理笔记</span>
+  </h1>
+  <p class="hero-sub">更垂直的 OpenClaw，专为 Obsidian AI 笔记场景打造。<br>连接你的社交平台，让灵感自动归档。</p>
+  <div class="hero-platforms">
+    <span class="platform-icon">&#x1F4AC; 微信</span>
+    <span class="platform-icon">&#x1F426; 飞书</span>
+    <span class="platform-icon">&#x1F3AE; Discord</span>
+    <span class="platform-icon">&#x2708;&#xFE0F; Telegram</span>
+  </div>
+  <div class="hero-buttons">
+    <a href="#how" class="btn-primary">&#x1F680; 立即体验</a>
+    <a href="#features" class="btn-secondary">&#x1F4D6; 了解更多</a>
+  </div>
+</section>
+
+<!-- FEATURES -->
+<section class="features" id="features">
+  <div class="features-header reveal">
+    <div class="section-label">Core Features</div>
+    <h2 class="section-title">功能优势</h2>
+    <p class="section-desc">从消息到笔记，obclaw 打通平台壁垒，让知识自动流入你的 Obsidian Vault</p>
+  </div>
+  <div class="features-grid">
+    <div class="feature-card span-2 reveal reveal-delay-1">
+      <div class="feature-icon">&#x1F9E0;</div>
+      <h3>智能分类整理</h3>
+      <p>发消息给 obclaw，自动根据内容分类，生成 Obsidian 格式的 Markdown 文件，自动打标签并归档到指定目录。灵感、待办、阅读笔记，一条消息搞定。</p>
+      <span class="feature-tag">自动归档</span>
+    </div>
+    <div class="feature-card reveal reveal-delay-2">
+      <div class="feature-icon">&#x1F4DA;</div>
+      <h3>知识收藏夹</h3>
+      <p>收藏任意平台的知识内容，文章链接、语音笔记、图片，一键同步到 Obsidian Vault，自动提炼摘要。</p>
+      <span class="feature-tag">一键收藏</span>
+    </div>
+    <div class="feature-card reveal reveal-delay-3">
+      <div class="feature-icon">&#x1F310;</div>
+      <h3>多平台连接</h3>
+      <p>支持微信、飞书、Discord、Telegram 等平台 Bot 接入，随时随地发送，无需打开电脑。</p>
+      <span class="feature-tag">全平台覆盖</span>
+    </div>
+    <div class="feature-card reveal reveal-delay-4">
+      <div class="feature-icon">&#x1F3F7;&#xFE0F;</div>
+      <h3>AI 标签与关联</h3>
+      <p>智能识别内容主题，自动生成标签和双向链接 [[wikilinks]]，构建你的知识图谱。</p>
+      <span class="feature-tag">智能链接</span>
+    </div>
+    <div class="feature-card span-2 reveal reveal-delay-5">
+      <div class="feature-icon">&#x1F9EC;</div>
+      <h3>持续记忆与进化</h3>
+      <p>学习你的笔记风格和分类习惯，越用越懂你。你的专属 AI 笔记助手，持续成长，理解你的知识体系和偏好。</p>
+      <span class="feature-tag">越用越聪明</span>
+    </div>
+  </div>
+</section>
+
+<!-- HOW IT WORKS -->
+<section class="how-it-works" id="how">
+  <div class="how-header reveal">
+    <div class="section-label">How It Works</div>
+    <h2 class="section-title">三步上手</h2>
+    <p class="section-desc">从连接到自动整理，几分钟即可开始</p>
+  </div>
+  <div class="steps-container">
+    <div class="step-card reveal reveal-delay-1">
+      <div class="step-number">1</div>
+      <div class="step-icon">&#x1F517;</div>
+      <h3>连接平台</h3>
+      <p>绑定微信、飞书、Discord 或 Telegram Bot，与你的 Obsidian Vault 关联</p>
+    </div>
+    <div class="step-card reveal reveal-delay-2">
+      <div class="step-number">2</div>
+      <div class="step-icon">&#x1F4E8;</div>
+      <h3>发送消息</h3>
+      <p>随时随地发送灵感、文章链接、语音笔记，像聊天一样简单</p>
+    </div>
+    <div class="step-card reveal reveal-delay-3">
+      <div class="step-number">3</div>
+      <div class="step-icon">&#x2728;</div>
+      <h3>自动整理</h3>
+      <p>obclaw 智能分类，生成 Obsidian 格式笔记，自动打标签并归档到对应目录</p>
+    </div>
+  </div>
+</section>
+
+<!-- USE CASES -->
+<section class="use-cases" id="demos">
+  <div class="cases-header reveal">
+    <div class="section-label">Use Cases</div>
+    <h2 class="section-title">真实场景，即刻体验</h2>
+    <p class="section-desc">从灵感捕捉到知识图谱，obclaw 帮你解锁 Obsidian 的无限可能</p>
+  </div>
+  <div class="cases-grid">
+
+    <!-- Case 1: 灵感捕捉 -->
+    <div class="case-row reveal">
+      <div class="case-info">
+        <div class="case-icon-label">&#x1F4A1; 灵感捕捉</div>
+        <h3>微信发送灵感，自动分类到 Obsidian</h3>
+        <p>走在路上突然有想法？打开微信发一条消息，obclaw 自动识别内容类型，创建笔记并归档到正确目录。</p>
+      </div>
+      <div class="chat-mockup">
+        <div class="chat-mockup-header">
+          <div class="avatar">&#x1F48E;</div>
+          <span>obclaw Bot</span>
+        </div>
+        <div class="chat-messages">
+          <div class="chat-msg user">突然想到一个产品创意：用 AI 自动整理微信收藏夹，按主题分类并生成知识卡片</div>
+          <div class="chat-msg bot">
+            &#x1F4DD; 已捕捉灵感笔记！<br>
+            <span class="file-ref">&#x1F4C4; Ideas/产品创意-知识卡片.md</span><br>
+            <span class="tag">#产品</span> <span class="tag">#AI</span> <span class="tag">#创意</span>
+            <div class="status-line">&#x2705; 已归档到 Ideas 目录</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Case 2: 知识收藏 -->
+    <div class="case-row reverse reveal">
+      <div class="case-info">
+        <div class="case-icon-label">&#x1F4DA; 知识收藏</div>
+        <h3>收藏文章链接，自动提炼摘要存入 Vault</h3>
+        <p>看到好文章不想只加书签？发给 obclaw，自动抓取全文、提炼要点摘要，存入你的知识库。</p>
+      </div>
+      <div class="chat-mockup">
+        <div class="chat-mockup-header">
+          <div class="avatar">&#x1F48E;</div>
+          <span>obclaw Bot</span>
+        </div>
+        <div class="chat-messages">
+          <div class="chat-msg user">收藏这篇 https://example.com/rag-patterns</div>
+          <div class="chat-msg bot">
+            &#x1F4E5; 已收藏并提炼摘要！<br>
+            <strong>《RAG 架构模式全解》</strong><br>
+            要点：5种 RAG 架构对比，混合检索性能提升40%...<br>
+            <span class="file-ref">&#x1F4C4; Reading/RAG架构模式全解.md</span><br>
+            <span class="tag">#RAG</span> <span class="tag">#架构</span> <span class="tag">#LLM</span>
+            <div class="status-line">&#x2705; 全文 + 摘要已保存</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Case 3: 智能标签 -->
+    <div class="case-row reveal">
+      <div class="case-info">
+        <div class="case-icon-label">&#x1F3F7;&#xFE0F; 智能标签</div>
+        <h3>自动识别内容打标签，建立关联</h3>
+        <p>不需要手动打标签，obclaw 理解你的内容语义，自动生成精准标签和 Obsidian 兼容的 frontmatter。</p>
+      </div>
+      <div class="chat-mockup">
+        <div class="chat-mockup-header">
+          <div class="avatar">&#x1F48E;</div>
+          <span>obclaw Bot</span>
+        </div>
+        <div class="chat-messages">
+          <div class="chat-msg user">今天开会讨论了 Q2 OKR，重点是提升用户留存率到 85%，计划用 A/B 测试优化 onboarding 流程</div>
+          <div class="chat-msg bot">
+            &#x1F4CB; 会议笔记已整理！<br>
+            <span class="file-ref">&#x1F4C4; Meetings/2026-03-15-Q2-OKR.md</span><br>
+            <span class="tag">#会议</span> <span class="tag">#OKR</span> <span class="tag">#留存率</span> <span class="tag">#A/B测试</span><br>
+            <div class="status-line">&#x1F517; 已关联 [[Q1 OKR 复盘]] [[用户增长策略]]</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Case 4: 目录管理 -->
+    <div class="case-row reverse reveal">
+      <div class="case-info">
+        <div class="case-icon-label">&#x1F4C1; 目录管理</div>
+        <h3>按项目和主题自动归类到对应目录</h3>
+        <p>obclaw 学习你的目录结构，自动将新笔记放到最合适的位置。技术笔记归 Tech，读书笔记归 Reading。</p>
+      </div>
+      <div class="chat-mockup">
+        <div class="chat-mockup-header">
+          <div class="avatar">&#x1F48E;</div>
+          <span>obclaw Bot</span>
+        </div>
+        <div class="chat-messages">
+          <div class="chat-msg user">帮我整理一下最近发的 15 条笔记，重新分类</div>
+          <div class="chat-msg bot">
+            &#x1F5C2;&#xFE0F; 已重新整理 15 条笔记！<br><br>
+            &#x1F4C2; Tech/ — 6 条（AI、架构相关）<br>
+            &#x1F4C2; Ideas/ — 4 条（产品创意）<br>
+            &#x1F4C2; Reading/ — 3 条（文章摘要）<br>
+            &#x1F4C2; Meetings/ — 2 条（会议记录）
+            <div class="status-line">&#x2705; 所有笔记已重新归档</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Case 5: 双向链接 -->
+    <div class="case-row reveal">
+      <div class="case-info">
+        <div class="case-icon-label">&#x1F517; 双向链接</div>
+        <h3>自动发现笔记间关联，生成 Wiki 链接</h3>
+        <p>obclaw 分析你的笔记内容，自动在相关笔记间建立 [[双向链接]]，让知识自然连接成网。</p>
+      </div>
+      <div class="chat-mockup">
+        <div class="chat-mockup-header">
+          <div class="avatar">&#x1F48E;</div>
+          <span>obclaw Bot</span>
+        </div>
+        <div class="chat-messages">
+          <div class="chat-msg user">分析一下我 Vault 里关于 AI Agent 的笔记有哪些关联</div>
+          <div class="chat-msg bot">
+            &#x1F50D; 发现 12 条相关笔记，已建立关联：<br><br>
+            [[AI Agent 架构]] &#x2194;&#xFE0F; [[LLM 工具调用]]<br>
+            [[ReAct 模式]] &#x2194;&#xFE0F; [[Chain of Thought]]<br>
+            [[Multi-Agent]] &#x2194;&#xFE0F; [[任务分解策略]]<br>
+            <div class="status-line">&#x2705; 已新增 8 条双向链接</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Case 6: 知识图谱 -->
+    <div class="case-row reverse reveal">
+      <div class="case-info">
+        <div class="case-icon-label">&#x1F4CA; 知识图谱</div>
+        <h3>可视化你的知识网络，发现隐藏关联</h3>
+        <p>obclaw 帮你构建知识图谱，像 Obsidian Graph View 一样直观展示笔记间的关系，发现你没注意到的联系。</p>
+      </div>
+      <div class="chat-mockup">
+        <div class="chat-mockup-header">
+          <div class="avatar">&#x1F48E;</div>
+          <span>obclaw Bot</span>
+        </div>
+        <div class="chat-messages">
+          <div class="chat-msg user">给我一个本月知识图谱的概览</div>
+          <div class="chat-msg bot">
+            &#x1F4CA; 本月知识图谱概览：<br><br>
+            &#x1F4DD; 新增笔记：47 条<br>
+            &#x1F517; 新增链接：132 条<br>
+            &#x1F3F7;&#xFE0F; 热门标签：#AI #架构 #产品<br>
+            &#x1F31F; 核心节点：[[AI Agent 架构]]（23条关联）<br>
+            &#x1F4A1; 发现 3 个孤立笔记，建议关联
+            <div class="status-line">&#x2705; 图谱数据已更新</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<!-- CTA -->
+<section class="cta-section">
+  <div class="cta-gem reveal">
+    <div class="gem-shape"></div>
+    <div class="gem-inner-shape">
+      <span class="gem-emoji">&#x1F48E;</span>
+    </div>
+  </div>
+  <h2 class="reveal reveal-delay-1">开始使用 obclaw</h2>
+  <p class="cta-desc reveal reveal-delay-2">随时随地，消息一发，让 AI 帮你打造完美的 Obsidian 知识库</p>
+  <div class="cta-buttons reveal reveal-delay-3">
+    <a href="#" class="btn-primary">&#x1F680; 免费开始</a>
+    <a href="#" class="btn-secondary">&#x1F4AC; 加入社区</a>
+  </div>
+</section>
+
+<!-- FOOTER -->
+<footer class="footer">
+  <div class="footer-logo">
+    <span class="gem-sm">&#x1F48E;</span>
+    <span>obclaw</span>
+  </div>
+  <span class="footer-copy">Copyright &copy; 2026 obclaw. All Rights Reserved.</span>
+  <ul class="footer-links">
+    <li><a href="#">使用协议</a></li>
+    <li><a href="#">隐私条款</a></li>
+    <li><a href="#">联系我们</a></li>
+  </ul>
+</footer>
+
+<script>
+// Scroll Reveal
+const observer = new IntersectionObserver((entries) => {
+  entries.forEach(entry => {
+    if (entry.isIntersecting) {
+      entry.target.classList.add('visible');
+    }
+  });
+}, { threshold: 0.1, rootMargin: '0px 0px -40px 0px' });
+
+document.querySelectorAll('.reveal').forEach(el => observer.observe(el));
+
+// Navbar scroll effect
+const navbar = document.getElementById('navbar');
+let lastScroll = 0;
+window.addEventListener('scroll', () => {
+  const st = window.scrollY;
+  if (st > 60) {
+    navbar.classList.add('scrolled');
+  } else {
+    navbar.classList.remove('scrolled');
+  }
+  lastScroll = st;
+}, { passive: true });
+
+// Smooth anchor scrolling
+document.querySelectorAll('a[href^="#"]').forEach(anchor => {
+  anchor.addEventListener('click', function(e) {
+    e.preventDefault();
+    const target = document.querySelector(this.getAttribute('href'));
+    if (target) {
+      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  });
+});
+
+// Stagger chat messages on scroll
+const chatObserver = new IntersectionObserver((entries) => {
+  entries.forEach(entry => {
+    if (entry.isIntersecting) {
+      const msgs = entry.target.querySelectorAll('.chat-msg');
+      msgs.forEach((msg, i) => {
+        msg.style.animationDelay = `${0.3 + i * 0.25}s`;
+        msg.style.opacity = '0';
+        msg.style.animation = `fadeUp 0.5s ease-out ${0.3 + i * 0.25}s both`;
+      });
+      chatObserver.unobserve(entry.target);
+    }
+  });
+}, { threshold: 0.2 });
+
+document.querySelectorAll('.chat-mockup').forEach(el => chatObserver.observe(el));
+</script>
+</body>
+</html>
